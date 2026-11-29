@@ -71,7 +71,7 @@ class LLMClient:
                                                  "data": base64.b64encode(b).decode()}} for b in images]
         content.append({"type": "text", "text": prompt})
         msg = self._client.messages.create(model=self.cfg.model, max_tokens=self.cfg.max_tokens,
-                                           temperature=self.cfg.temperature, system=system,
+                                           system=system,
                                            messages=[{"role": "user", "content": content}])
         text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
         return text, msg.usage.input_tokens, msg.usage.output_tokens
