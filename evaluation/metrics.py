@@ -8,8 +8,11 @@ from chartsight.schema import AltText, ChartData, SentenceCheck
 from chartsight.verify import check_attribution, check_extremes
 
 
-def _match(a: float, b: float, rel: float, abs_tol: float) -> bool:
-    return abs(a - b) <= max(rel * max(abs(a), abs(b)), abs_tol)
+def _match(a: float, b: float, rel: float, abs_tol: float, span: float = 0.0) -> bool:
+    tol = rel * max(abs(a), abs(b))
+    if span > 0:
+        tol = min(tol, rel * span)  # see Support.near_data: keep tolerance relative to the axis range
+    return abs(a - b) <= max(tol, abs_tol)
 
 
 def extraction_scores(pred: Optional[ChartData], truth: ChartData, rel: float = 0.05, axis_frac: float = 0.02) -> dict:
@@ -25,8 +28,9 @@ def extraction_scores(pred: Optional[ChartData], truth: ChartData, rel: float = 
     pred_ys = [p.y for _, p in pred.all_points()]
     span = (max(true_ys) - min(true_ys)) if len(true_ys) > 1 else (abs(true_ys[0]) if true_ys else 1.0)
     tol = axis_frac * span
-    recall = sum(any(_match(t, p, rel, tol) for p in pred_ys) for t in true_ys) / len(true_ys) if true_ys else 0.0
-    precision = sum(any(_match(p, t, rel, tol) for t in true_ys) for p in pred_ys) / len(pred_ys) if pred_ys else 0.0
+    span = max(span, 0.1 * max((abs(y) for y in true_ys), default=0.0))  # same floor as Support.span
+    recall = sum(any(_match(t, p, rel, tol, span) for p in pred_ys) for t in true_ys) / len(true_ys) if true_ys else 0.0
+    precision = sum(any(_match(p, t, rel, tol, span) for t in true_ys) for p in pred_ys) / len(pred_ys) if pred_ys else 0.0
     return {"value_recall": round(recall, 4), "value_precision": round(precision, 4),
             "point_count_error": abs(len(pred_ys) - len(true_ys))}
 

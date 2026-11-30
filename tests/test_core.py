@@ -136,3 +136,19 @@ def test_metrics():
     assert s["value_recall"] == pytest.approx(0.4) and s["value_precision"] == pytest.approx(0.6667)
     h = hallucination_scores(AltText(statistics=["ASSETS is 61%.", "UIST is 27%."]), truth)
     assert h["n_unsupported_numbers"] == 1 and h["unsupported_sentence_rate"] == 0.5
+
+
+def test_scale_word_in_axis_units():
+    # y-axis already in billions: "257 billion" must match the data value 257
+    data = ChartData(y_axis=Axis(title="Consumer costs (billion EUR/a)", min=250, max=265),
+                     series=[Series(points=[Point(x="500 km", y=260.9), Point(x="1000 km", y=257.0)])])
+    sup = Support(data)
+    ok = lambda s: all(sup.check(m, s) for m in find_numbers(s))
+    assert ok("Costs fall to about 257 billion euros per year.")
+    assert not ok("Costs fall to about 240 billion euros per year.")
+
+
+def test_extremes_skipped_for_multiple_series():
+    data = ChartData(series=[Series(name="A", points=[Point(x="500 km", y=1), Point(x="1000 km", y=5)]),
+                             Series(name="B", points=[Point(x="500 km", y=9), Point(x="1000 km", y=2)])])
+    assert check_extremes("Case B is highest at 500 km.", data) == []

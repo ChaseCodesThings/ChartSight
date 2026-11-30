@@ -29,7 +29,7 @@ class ModelConfig:
     api_key: str | None = None
     price_in_per_mtok: float | None = None
     price_out_per_mtok: float | None = None
-    max_tokens: int = 2000
+    max_tokens: int = 4000  # dense figures need room, or the JSON gets cut off
     temperature: float = 0.0
 
     @property

@@ -5,3 +5,4 @@ __pycache__/
 results/
 data/vistext/
 data/papers/*.pdf
+.DS_Store

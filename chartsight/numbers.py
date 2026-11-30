@@ -33,6 +33,7 @@ class Mention:
     start: int
     end: int
     kind: str = "value"  # value | year | ordinal | count_word
+    base: Optional[float] = None  # the number before a scale word: 257 in "257 billion"
 
 
 def find_numbers(text: str) -> list[Mention]:
@@ -55,8 +56,9 @@ def find_numbers(text: str) -> list[Mention]:
         elif not m.group("pct") and not scale and not m.group("cur") and "." not in m.group("num") \
                 and "," not in m.group("num") and 1800 <= num <= 2100:
             kind = "year"
+        base = float(m.group("num").replace(",", "")) * (-1 if num < 0 else 1)
         out.append(Mention(raw=raw, value=num, is_percent=bool(m.group("pct")),
-                           start=m.start(), end=m.end(), kind=kind))
+                           start=m.start(), end=m.end(), kind=kind, base=base))
     return out
 
 
@@ -75,6 +77,8 @@ class Support:
         lo = data.y_axis.min if data.y_axis.min is not None else (min(ys) if ys else 0.0)
         hi = data.y_axis.max if data.y_axis.max is not None else (max(ys) if ys else 0.0)
         self.abs_tol = axis_tol * abs(hi - lo) if hi != lo else 1e-9
+        # floor at 10% of the largest value, so near-flat data (300.45 to 300.85) isn't judged impossibly strictly
+        self.span = max(abs(hi - lo), 0.1 * max([abs(lo), abs(hi)] + [abs(y) for y in ys]))
 
         self.values: list[float] = list(ys)
         for ax in (data.x_axis, data.y_axis):
@@ -125,8 +129,25 @@ class Support:
             if m.kind == "ordinal" or any(_close(m.value, x, 0, 0.5) for x in self.x_numbers):
                 return m.kind
             return None if self.x_numbers else "year"
-        v = m.value
-        if any(_close(v, x, self.rel, self.abs_tol) for x in self.values):
+        # "257 billion" may be stated in the axis's own units (a y-axis already in billions),
+        # so try the number both with and without its scale word.
+        candidates = [m.value] + ([m.base] if m.base is not None and m.base != m.value else [])
+        for v in candidates:
+            how = self._check_value(v, m, sentence)
+            if how:
+                return how
+        return None
+
+    def near_data(self, v: float, x: float) -> bool:
+        """Within 5% of the value, but never more than 5% of the axis span: on an axis from 250 to 265,
+        5% of 257 (about 13) would cover the whole chart."""
+        tol = self.rel * max(abs(v), abs(x))
+        if self.span > 0:
+            tol = min(tol, self.rel * self.span)
+        return abs(v - x) <= max(tol, self.abs_tol)
+
+    def _check_value(self, v: float, m: Mention, sentence: str) -> Optional[str]:
+        if any(self.near_data(v, x) for x in self.values):
             return "data"
         if m.is_percent and any(_close(v, x * 100, self.rel, self.abs_tol * 100) for x in self.ys if abs(x) <= 1):
             return "data"

@@ -32,6 +32,9 @@ def check_extremes(sentence: str, data: ChartData) -> list[str]:
     """If a sentence says X is the highest (or lowest), X should be the argmax (or argmin) of its series."""
     issues = []
     s = sentence.lower()
+    if len(data.series) > 1:
+        # with several series, "the highest" usually refers to a series, not an x label: too ambiguous to check
+        return issues
     for words, pick, name in ((_MAX_WORDS, max, "highest"), (_MIN_WORDS, min, "lowest")):
         if not re.search(words, s):
             continue
@@ -63,10 +66,10 @@ def check_attribution(sentence: str, support: Support) -> list[str]:
         if len(named) != 1 or len(labels) < 2:
             continue
         y = labels[named[0]]
-        tol = max(support.rel * abs(y), support.abs_tol)
         def ok(m):
-            v = m.value
-            return abs(v - y) <= tol or (m.is_percent and abs(y) <= 1 and abs(v - y * 100) <= tol * 100)
+            vals = [m.value] + ([m.base] if m.base is not None else [])
+            return any(support.near_data(v, y) for v in vals) or \
+                (m.is_percent and abs(y) <= 1 and support.near_data(m.value, y * 100))
         if not any(ok(m) for m in mentions) and not any(_close_axis(m.value, support) for m in mentions):
             issues.append(f"gives {', '.join(m.raw for m in mentions)} for '{named[0]}', whose value is {_label(y)}")
     return issues
