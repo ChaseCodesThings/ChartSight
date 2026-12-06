@@ -152,3 +152,14 @@ def test_extremes_skipped_for_multiple_series():
     data = ChartData(series=[Series(name="A", points=[Point(x="500 km", y=1), Point(x="1000 km", y=5)]),
                              Series(name="B", points=[Point(x="500 km", y=9), Point(x="1000 km", y=2)])])
     assert check_extremes("Case B is highest at 500 km.", data) == []
+
+
+def test_parse_vistext_dates_minus_signs_and_projections():
+    _, pairs, _ = parse_datatable("Belgium <s> Year Emigration Dec 31, 2009 52510 Dec 31, 2010 54502")
+    assert pairs == [("Dec 31, 2009", 52510.0), ("Dec 31, 2010", 54502.0)]
+    _, pairs, _ = parse_datatable("Namibia <s> Year Budget balance 2025* \u22120.0655 2024* \u22120.0664 2019 \u22120.0589")
+    assert pairs == [("2025*", -0.0655), ("2024*", -0.0664), ("2019", -0.0589)]
+
+
+def test_figure_references_are_not_statistics():
+    assert [m.value for m in find_numbers("This line chart (Figure 2) shows 14.2 in Table 3.")] == [14.2]

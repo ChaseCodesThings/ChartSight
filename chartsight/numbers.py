@@ -25,6 +25,9 @@ _NUM_RE = re.compile(
 )
 
 
+_REF_BEFORE = re.compile(r"\b(?:fig(?:ure)?s?\.?|tables?|sections?|sec\.|eq(?:uation)?s?\.?|appendix)\s*$", re.I)
+
+
 @dataclass
 class Mention:
     raw: str
@@ -39,6 +42,8 @@ class Mention:
 def find_numbers(text: str) -> list[Mention]:
     out: list[Mention] = []
     for m in _NUM_RE.finditer(text):
+        if _REF_BEFORE.search(text[max(0, m.start() - 12):m.start()]):
+            continue  # "Figure 2", "Table 3", "Section 4.1", "Eq. 5" name things; they are not statistics
         raw = m.group(0).strip()
         num = float(m.group("num").replace(",", ""))
         if m.group("sign") and m.start("sign") == m.start():

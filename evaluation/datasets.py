@@ -22,7 +22,12 @@ from typing import Optional
 from chartsight.numbers import find_numbers
 from chartsight.schema import Axis, ChartData, Point, Series
 
-_NUM_TOKEN = re.compile(r"^-?\d[\d,]*(?:\.\d+)?%?$")
+# a number token: optional minus, digits with thousands commas, decimals, an optional % and an
+# optional * (VisText marks projected years like "2025*"). A token ENDING in a comma ("31," in
+# "Dec 31, 2009") is part of a date label, not a value.
+_NUM_TOKEN = re.compile(r"^-?\d+(?:,\d{3})*(?:\.\d+)?%?\*?$")
+_MONTHS = {m.lower() for m in "Jan Feb Mar Apr May Jun Jul Aug Sep Sept Oct Nov Dec January February March April "
+           "June July August September October November December".split()}
 
 
 @dataclass
@@ -42,7 +47,12 @@ def _is_num(tok: str) -> bool:
 
 
 def _num(tok: str) -> float:
-    return float(tok.replace(",", "").rstrip("%"))
+    return float(tok.replace(",", "").rstrip("*").rstrip("%"))
+
+
+def _normalize(s: str) -> str:
+    """VisText writes negatives with a typographic minus (U+2212); make it a plain hyphen."""
+    return s.replace("\u2212", "-").replace("\u2013", "-")
 
 
 def parse_datatable(s: str) -> tuple[str, list[tuple[str, float]], list[float]]:
@@ -53,7 +63,7 @@ def parse_datatable(s: str) -> tuple[str, list[tuple[str, float]], list[float]]:
     The first label may absorb the axis names; numbers are unaffected.
     Run `python -m evaluation.datasets --inspect DIR` to eyeball the parse on real rows.
     """
-    title, _, body = s.partition("<s>")
+    title, _, body = _normalize(s).partition("<s>")
     toks = body.split()
     pairs: list[tuple[str, float]] = []
     i = len(toks) - 1
@@ -61,8 +71,14 @@ def parse_datatable(s: str) -> tuple[str, list[tuple[str, float]], list[float]]:
         y = _num(toks[i])
         i -= 1
         if _is_num(toks[i]):
-            pairs.append((toks[i], y))
-            i -= 1
+            # a numeric label, maybe the year of a date like "Dec 31, 2009": take "Dec 31," with it
+            j = i
+            if j - 2 >= 0 and re.fullmatch(r"\d{1,2},", toks[j - 1]) and toks[j - 2].lower() in _MONTHS:
+                j -= 2
+            elif j - 1 >= 0 and toks[j - 1].lower() in _MONTHS:
+                j -= 1
+            pairs.append((" ".join(toks[j:i + 1]), y))
+            i = j - 1
         else:
             j = i
             while j - 1 >= 0 and not _is_num(toks[j - 1]):
