@@ -36,6 +36,7 @@ STATUS_BADGE = {
     "no_numbers": ("No numbers to check", "gray"),
     "rewritten": ("Rewritten to match data", "orange"),
     "unsupported": ("Unsupported (kept)", "red"),
+    "unverified": ("Could not verify (low-confidence data)", "orange"),
     "removed": ("Removed: unsupported", "red"),
 }
 

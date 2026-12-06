@@ -163,3 +163,14 @@ def test_parse_vistext_dates_minus_signs_and_projections():
 
 def test_figure_references_are_not_statistics():
     assert [m.value for m in find_numbers("This line chart (Figure 2) shows 14.2 in Table 3.")] == [14.2]
+
+
+def test_low_confidence_extraction_flags_but_never_rewrites(monkeypatch):
+    calls = []
+    monkeypatch.setattr(llm, "MOCK_HANDLER", lambda *a: calls.append(a) or ("{}", 1, 1))
+    data = chart().model_copy(update={"confidence": "low"})
+    alt = AltText(statistics=["UIST reaches 27%.", "ASSETS is highest at 61%."])
+    new, checks, usage = verify(alt, data, client=llm.LLMClient(ModelConfig()))
+    assert new.statistics == alt.statistics          # nothing rewritten or removed
+    assert [c.status for c in checks] == ["unverified", "verified"]
+    assert not calls and not usage                    # no repair call was made

@@ -73,7 +73,7 @@ class AltText(BaseModel):
 class SentenceCheck(BaseModel):
     level: str
     text: str
-    status: Literal["verified", "no_numbers", "rewritten", "unsupported", "removed"]
+    status: Literal["verified", "no_numbers", "rewritten", "unsupported", "removed", "unverified"]
     unsupported_numbers: list[str] = Field(default_factory=list)
     issues: list[str] = Field(default_factory=list)
     original: Optional[str] = None

@@ -63,7 +63,7 @@ def verifier_agreement(checks: list[SentenceCheck], truth: ChartData, rel: float
     tp = fp = fn = tn = 0
     for c in checks:
         text = c.original or c.text
-        flagged = c.status in ("unsupported", "removed", "rewritten")
+        flagged = c.status in ("unsupported", "removed", "rewritten", "unverified")
         truly_bad = any(sup.check(m, text) is None for m in find_numbers(text)) or \
             bool(check_extremes(text, truth) + check_attribution(text, sup))
         tp += flagged and truly_bad

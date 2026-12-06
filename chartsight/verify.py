@@ -104,6 +104,15 @@ def verify(alt: AltText, data: ChartData, client: Optional[LLMClient] = None, ro
     checks = [check_sentence(level, text, support) for level, text in alt.sentences()]
     usages: list[Usage] = []
 
+    if data.confidence == "low":
+        # The extraction itself says its table is unreliable (dense or multi-panel charts, estimated values).
+        # A shaky reference must not overrule the writer: flag mismatches, but never rewrite or remove them.
+        for c in checks:
+            if c.status == "unsupported":
+                c.status = "unverified"
+                c.issues.append("extracted data has low confidence, so this sentence was flagged, not changed")
+        return alt, checks, usages
+
     for _ in range(rounds if client else 0):
         failing = [i for i, c in enumerate(checks) if c.status == "unsupported"]
         if not failing:
