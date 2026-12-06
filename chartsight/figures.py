@@ -53,8 +53,19 @@ def _union(rects) -> Optional[pymupdf.Rect]:
     return out
 
 
-def _render(page, rect: pymupdf.Rect, dpi: int) -> bytes:
-    return page.get_pixmap(clip=rect, dpi=dpi).tobytes("png")
+def _render(page, rect: pymupdf.Rect, dpi: int) -> Optional[bytes]:
+    """Crop a region of the page to PNG. Returns None for a box that is empty, off the page, or
+    otherwise unrenderable, so one bad image is skipped instead of crashing the whole paper."""
+    clip = pymupdf.Rect(rect) & page.rect
+    if clip.is_empty or clip.is_infinite or clip.width < 2 or clip.height < 2:
+        return None
+    try:
+        pix = page.get_pixmap(clip=clip, dpi=dpi)
+        if pix.width < 2 or pix.height < 2:
+            return None
+        return pix.tobytes("png")
+    except Exception:
+        return None
 
 
 def extract_figures(pdf_bytes: bytes, dpi: int = 200, min_size: float = 60) -> Paper:
@@ -94,13 +105,19 @@ def extract_figures(pdf_bytes: bytes, dpi: int = 200, min_size: float = 60) -> P
             fid = f"fig{num.group(0)}" if num else f"p{pno + 1}-{len(figures) + 1}"
             if any(f.figure_id == fid for f in figures):
                 fid = f"{fid}-p{pno + 1}"
-            figures.append(Figure(figure_id=fid, page=pno + 1, bbox=tuple(region), image=_render(page, region, dpi),
-                                  caption=caption))
+            img = _render(page, region, dpi)
+            if img is None:
+                continue
+            figures.append(Figure(figure_id=fid, page=pno + 1, bbox=tuple(region), image=img, caption=caption))
         # embedded images that no caption claimed
         for info in page.get_image_info():
-            r = pymupdf.Rect(info["bbox"])
-            if r.width < min_size * 2 or r.height < min_size * 2 or any(r.intersects(u) for u in used):
+            r = pymupdf.Rect(info["bbox"]) & page.rect  # some PDFs report boxes partly or wholly off the page
+            if r.is_empty or r.is_infinite or r.width < min_size * 2 or r.height < min_size * 2 \
+                    or any(r.intersects(u) for u in used):
+                continue
+            img = _render(page, r, dpi)
+            if img is None:
                 continue
             figures.append(Figure(figure_id=f"p{pno + 1}-img{len(figures) + 1}", page=pno + 1, bbox=tuple(r),
-                                  image=_render(page, r, dpi), caption=None, source="embedded"))
+                                  image=img, caption=None, source="embedded"))
     return Paper(text="\n\n".join(text_parts), figures=figures, pages=len(doc))

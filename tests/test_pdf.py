@@ -18,3 +18,12 @@ def test_figures_and_context(tmp_path: Path):
     ctx = r.for_figure(paper.figures[2].caption, k=2)
     assert "extraction stage (Figure 3)" in ctx[0]
     assert figure_number("Fig. 12b: something") == "12b"
+
+
+def test_bad_boxes_are_skipped_not_crashed():
+    import pymupdf
+    from chartsight.figures import _render
+    page = pymupdf.open().new_page(width=612, height=792)
+    assert _render(page, pymupdf.Rect(700, 900, 800, 1000), 200) is None   # entirely off the page
+    assert _render(page, pymupdf.Rect(100, 100, 100, 300), 200) is None    # zero width
+    assert _render(page, pymupdf.Rect(50, 50, 300, 300), 200)[:4] == b"\x89PNG"
